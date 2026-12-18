@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pantun Judge — Dinilai Validator GenLayer</title>
+  <meta name="description" content="Kirim pantunmu, validator AI GenLayer menilai rima, struktur, dan maknanya secara on-chain." />
+  <link rel="icon" type="image/png" href="assets/logo.png" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="hero">
+    <img class="logo" src="assets/logo.png" alt="Logo Pantun Judge" width="96" height="96" />
+    <h1>Pantun Judge</h1>
+    <p class="tagline">Pantunmu dinilai validator AI GenLayer — rima, struktur, dan makna, tercatat on-chain.</p>
+    <div class="wallet-bar">
+      <button id="connectBtn" type="button">Hubungkan Wallet</button>
+      <span id="walletStatus" class="wallet-status">Wallet belum terhubung</span>
+    </div>
+    <p class="network-note">Jaringan: GenLayer Studio Next (chain 61997) · token uji GEN gratis dari faucet Studio</p>
+  </header>
+
+  <main>
+    <section class="card" id="setupCard" hidden>
+      <h2>Contract belum dikonfigurasi</h2>
+      <p>Alamat contract masih kosong di <code>config.js</code>. Deploy
+      <code>contracts/pantun_judge.py</code> di GenLayer Studio, lalu tempel
+      alamat contract-nya ke <code>config.js</code>.</p>
+    </section>
+
+    <section class="card">
+      <h2>Kirim Pantun</h2>
+      <label for="authorName">Nama pena (opsional)</label>
+      <input id="authorName" type="text" maxlength="40" placeholder="mis. Caca" />
+
+      <label for="pantunInput">Pantun (4 baris, rima a-b-a-b)</label>
+      <textarea id="pantunInput" rows="5" maxlength="600" placeholder="Pergi ke pasar membeli jamu,
+Jamu diminum badan pun sehat.
+Kalau kamu rindu padaku,
+Kirim pantun jangan terlambat."></textarea>
+      <div class="row-between">
+        <span id="charCount" class="muted">0 / 600</span>
+        <button id="exampleBtn" type="button" class="ghost">Isi contoh</button>
+      </div>
+
+      <button id="submitBtn" type="button" class="primary">Nilai Pantunku On-Chain</button>
+      <p id="status" class="status" role="status"></p>
+
+      <div id="result" class="result" hidden>
+        <div class="score-circle"><span id="resultScore">0</span><small>/100</small></div>
+        <div>
+          <h3 id="resultVerdict"></h3>
+          <p id="resultReason"></p>
+          <ul class="subscores">
+            <li>Rima <strong id="resultRhyme"></strong></li>
+            <li>Struktur <strong id="resultStructure"></strong></li>
+            <li>Makna <strong id="resultMeaning"></strong></li>
+          </ul>
+          <p class="muted" id="resultTx"></p>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="row-between">
+        <h2>Pantun Terbaru</h2>
+        <button id="refreshBtn" type="button" class="ghost">Muat ulang</button>
+      </div>
+      <p class="muted" id="totalCount"></p>
+      <div id="entries" class="entries">
+        <p class="muted">Memuat dari contract…</p>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Cara Kerja</h2>
+      <ol>
+        <li>Hubungkan wallet dan setujui pindah ke jaringan GenLayer Studio Next.</li>
+        <li>Tulis pantun empat baris: dua baris sampiran, dua baris isi, rima a-b-a-b.</li>
+        <li>Kirim. Validator GenLayer menilai pantunmu dengan LLM; validator lain
+            menilai ulang secara independen dan hasilnya hanya diterima jika skornya sepakat.</li>
+        <li>Skor, verdict, dan alasan penilaian tersimpan permanen di contract.</li>
+      </ol>
+      <p class="muted">Semua transaksi memakai token uji GEN di jaringan Studio Next.
+      Tidak ada dana asli yang terlibat. Jangan pernah memasukkan seed phrase ke situs mana pun.</p>
+    </section>
+  </main>
+
+  <footer>
+    <p>Pantun Judge · Intelligent Contract di GenLayer ·
+      <a href="https://github.com/chanherdian18/pantun-judge" target="_blank" rel="noopener">Kode sumber</a></p>
+  </footer>
+
+  <script src="config.js"></script>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
