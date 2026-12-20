@@ -188,6 +188,74 @@ async function loadEntries() {
 
 $("refreshBtn").addEventListener("click", loadEntries);
 
+// submit_pantun returns the new entry ID. In the full receipt that return
+// value is the leader receipt's result payload ("readable" is the decimal
+// ID). Binding the result panel to this ID — and then reading
+// get_entry(entryId) — keeps the panel correct even if another pantun is
+// accepted between our transaction and the state read. Reading the newest
+// entry instead would show that other poem's score beside our tx link.
+function entryIdFromReceipt(receipt) {
+  const receipts = receipt?.consensus_data?.leader_receipt;
+  if (!Array.isArray(receipts)) return null;
+  const ordered = [
+    ...receipts.filter((item) => item?.mode === "leader"),
+    ...receipts.filter((item) => item?.mode !== "leader"),
+  ];
+  for (const item of ordered) {
+    if (item?.result?.status && item.result.status !== "return") continue;
+    const readable = item?.result?.payload?.readable;
+    if (typeof readable === "string" && /^\d+$/.test(readable.trim())) {
+      const id = Number(readable.trim());
+      if (Number.isSafeInteger(id) && id > 0) return id;
+    }
+    if (Number.isSafeInteger(readable) && readable > 0) return readable;
+  }
+  return null;
+}
+
+async function readEntry(entryId) {
+  const entry = parseMaybeJson(
+    await readClient.readContract({
+      address: CONTRACT,
+      functionName: "get_entry",
+      args: [entryId],
+    })
+  );
+  return entry && typeof entry === "object" && entry.id ? entry : null;
+}
+
+// Fallback if a receipt ever omits the return value: scan only entries
+// created after the count we read before submitting, and match the exact
+// author address, pen name, and pantun text. The match only identifies the
+// ID; the displayed result is still read back with get_entry(entryId).
+async function findSubmittedEntryId({ countBefore, pantun, authorName }) {
+  const countAfter = Number(
+    await readClient.readContract({
+      address: CONTRACT,
+      functionName: "get_count",
+      args: [],
+    })
+  );
+  if (!Number.isSafeInteger(countAfter) || countAfter < 1) return null;
+  const expectedName = authorName.trim().slice(0, 40) || "Anonim";
+  const lowestId =
+    Number.isSafeInteger(countBefore) && countBefore >= 0
+      ? countBefore + 1
+      : Math.max(1, countAfter - 99);
+  for (let id = countAfter; id >= lowestId; id -= 1) {
+    const entry = await readEntry(id);
+    if (
+      entry &&
+      entry.pantun === pantun &&
+      String(entry.author || "").toLowerCase() === account.toLowerCase() &&
+      entry.author_name === expectedName
+    ) {
+      return id;
+    }
+  }
+  return null;
+}
+
 async function estimateFees(writeClient, args) {
   // Studio Next charges a fee deposit on writes; estimate it with the SDK.
   try {
@@ -257,6 +325,21 @@ submitBtn.addEventListener("click", async () => {
       console.warn("Fee estimation failed; sending without preset", err);
     }
 
+    // Snapshot the entry count before submitting so the fallback lookup
+    // only considers entries created from this point on.
+    let countBefore = null;
+    try {
+      countBefore = Number(
+        await readClient.readContract({
+          address: CONTRACT,
+          functionName: "get_count",
+          args: [],
+        })
+      );
+    } catch (err) {
+      console.warn("Could not read entry count before submit", err);
+    }
+
     setStatus("Setujui transaksi di wallet kamu…");
     const txHash = await writeClient.writeContract({
       address: CONTRACT,
@@ -272,6 +355,9 @@ submitBtn.addEventListener("click", async () => {
     const receipt = await readClient.waitForTransactionReceipt({
       hash: txHash,
       status: TransactionStatus.ACCEPTED,
+      // Full receipt: carries consensus_data.leader_receipt, whose result
+      // payload is submit_pantun's returned entry ID.
+      fullTransaction: true,
       retries: 60,
       interval: 5000,
     });
@@ -283,15 +369,37 @@ submitBtn.addEventListener("click", async () => {
       );
     }
 
-    // The newest entry is ours.
-    const recent = parseMaybeJson(
-      await readClient.readContract({
-        address: CONTRACT,
-        functionName: "get_recent",
-        args: [1],
-      })
-    );
-    const mine = Array.isArray(recent) ? recent[0] : null;
+    // Bind this accepted transaction to its own entry ID (the return value
+    // of submit_pantun), then read exactly that entry. Never assume the
+    // newest entry is ours: a concurrent submission accepted in between
+    // would otherwise be displayed beside this transaction's link.
+    let entryId = entryIdFromReceipt(receipt);
+    if (!entryId) {
+      entryId = await findSubmittedEntryId({
+        countBefore,
+        pantun,
+        authorName,
+      });
+    }
+    if (!entryId) {
+      throw new Error(
+        "Transaksi diterima, tetapi ID entri pantunmu tidak ditemukan. " +
+          "Cek transaksi " +
+          shortAddress(txHash) +
+          " di explorer, lalu muat ulang daftar pantun."
+      );
+    }
+    const mine = await readEntry(entryId);
+    if (!mine || Number(mine.id) !== entryId || mine.pantun !== pantun) {
+      throw new Error(
+        "Entri #" +
+          entryId +
+          " tidak cocok dengan pantun yang kamu kirim. " +
+          "Cek transaksi " +
+          shortAddress(txHash) +
+          " di explorer."
+      );
+    }
     if (mine) {
       $("resultScore").textContent = mine.score;
       $("resultVerdict").textContent = mine.verdict;
@@ -300,7 +408,9 @@ submitBtn.addEventListener("click", async () => {
       $("resultStructure").textContent = mine.structure;
       $("resultMeaning").textContent = mine.meaning;
       $("resultTx").innerHTML =
-        'Transaksi: <a href="' +
+        "Entri #" +
+        entryId +
+        ' · Transaksi: <a href="' +
         cfg.explorerUrl +
         "/tx/" +
         txHash +
